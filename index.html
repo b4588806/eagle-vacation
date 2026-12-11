@@ -1,0 +1,1545 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>空軍第二預警機中隊空勤攔管官差勤管制系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <style>
+    body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; background: #f1f5f9; }
+    .kai-table, .kai-table th, .kai-table td {
+      font-family: "DFKai-SB", "BiauKai", "標楷體", serif;
+      border-collapse: collapse;
+    }
+    .kai-table th, .kai-table td {
+      border: 1px solid #1e293b;
+      text-align: center;
+      vertical-align: middle;
+      padding: 2px 1px;
+      font-size: 13px;
+      user-select: none;
+    }
+    .cell-gray { background-color: #d9d9d9 !important; }
+    .cell-weekend { background-color: #f3f4f6; }
+    .diag-cell {
+      background: linear-gradient(to top right, transparent calc(50% - 0.8px), #1e293b, transparent calc(50% + 0.8px));
+      position: relative;
+      min-width: 68px;
+      height: 44px;
+    }
+    .diag-top { position: absolute; top: 3px; right: 5px; font-size: 12px; font-weight: bold; }
+    .diag-bottom { position: absolute; bottom: 3px; left: 5px; font-size: 12px; font-weight: bold; }
+    .selected-swap { outline: 3px solid #2563eb !important; z-index: 10; position: relative; }
+  </style>
+</head>
+<body class="text-slate-800">
+
+<script>
+  // =========================================================================
+  // 【請在此填入您的 Supabase 連線資訊】（也可上傳後於網頁管理員後台貼上儲存）
+  // =========================================================================
+  const DEFAULT_SUPABASE_URL = "https://sqwoienrnordekxgcsgl.supabase.co/rest/v1/";
+  const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_klPyYbxa2-BLiZND3sIclQ_niF3Sx5K";
+</script>
+
+<!-- 頂部導覽列 -->
+<header class="bg-slate-900 text-white shadow sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <span class="bg-sky-600 text-xs font-bold px-2.5 py-1 rounded">第二預警機中隊</span>
+      <h1 class="text-base md:text-lg font-bold tracking-wide">空勤攔管官差勤管制系統</h1>
+      <span id="cloudBadge" class="text-xs px-2 py-0.5 rounded bg-slate-700 text-slate-300">連線檢查中...</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnUserMode" onclick="switchMode('user')" class="px-3 py-1.5 rounded text-sm font-medium bg-sky-600 text-white">
+        同仁需求填報
+      </button>
+      <button id="btnAdminMode" onclick="openAdminGate()" class="px-3 py-1.5 rounded text-sm font-medium bg-slate-700 hover:bg-slate-600 text-slate-100">
+        管理員登入
+      </button>
+      <button id="btnAdminLogout" onclick="logoutAdmin()" class="hidden px-3 py-1.5 rounded text-sm font-medium bg-rose-700 hover:bg-rose-600 text-white">
+        登出管理員
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ======================================================================= -->
+<!-- 畫面一：同仁需求填報前台（精簡隱私版，僅看得到自己的紀錄） -->
+<!-- ======================================================================= -->
+<main id="userView" class="max-w-4xl mx-auto p-4 md:p-6">
+  <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 md:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4 mb-5">
+      <div>
+        <h2 class="text-xl font-bold text-slate-900">個人預假與勤務需求填報</h2>
+        <p class="text-sm text-slate-500 mt-0.5">送出後即時同步至雲端，僅本人可檢視與修改自己的填報內容</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-semibold text-slate-600">排班月份：</label>
+        <input type="month" id="userMonth" onchange="onUserSelectChange()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold" />
+      </div>
+    </div>
+
+    <!-- 選擇姓名 -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+      <div>
+        <label class="block text-sm font-bold text-slate-700 mb-1">1. 請選擇您的姓名</label>
+        <select id="userNameSelect" onchange="onUserSelectChange()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-base font-semibold bg-slate-50 focus:bg-white focus:ring-2 focus:ring-sky-500">
+          <option value="">-- 請點選姓名 --</option>
+        </select>
+      </div>
+      <div class="bg-sky-50 border border-sky-200 rounded-lg p-3 flex flex-col justify-center">
+        <div class="text-xs text-sky-700 font-semibold">本月休假額度（行政院紅字例休 ＋ 2 天）</div>
+        <div class="flex items-baseline justify-between mt-1">
+          <span id="quotaSummary" class="text-lg font-bold text-sky-900">請先選擇姓名</span>
+          <span id="holidayCountHint" class="text-xs text-sky-600"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 快速點選畫筆 -->
+    <div id="userFormBody" class="opacity-40 pointer-events-none transition-opacity">
+      <div class="mb-3">
+        <label class="block text-sm font-bold text-slate-700 mb-2">2. 點選標記類型後，直接點擊下方日曆日期：</label>
+        <div class="flex flex-wrap gap-2" id="userBrushGroup">
+          <button type="button" data-brush="rest" onclick="setUserBrush('rest')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border-2 border-slate-800 bg-slate-200 text-slate-900">
+            休（預假）
+          </button>
+          <button type="button" data-brush="leave" onclick="setUserBrush('leave')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-amber-400 bg-amber-50 text-amber-900">
+            事（事假）
+          </button>
+          <button type="button" data-brush="funeral" onclick="setUserBrush('funeral')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-purple-400 bg-purple-50 text-purple-900">
+            喪（喪假）
+          </button>
+          <button type="button" data-brush="want1" onclick="setUserBrush('want1')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-emerald-500 bg-emerald-50 text-emerald-900">
+            想排一線
+          </button>
+          <button type="button" data-brush="want2" onclick="setUserBrush('want2')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-sky-500 bg-sky-50 text-sky-900">
+            想排二線
+          </button>
+          <button type="button" data-brush="no1" onclick="setUserBrush('no1')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-rose-300 bg-rose-50 text-rose-800">
+            禁排一線
+          </button>
+          <button type="button" data-brush="no2" onclick="setUserBrush('no2')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-bold border border-orange-300 bg-orange-50 text-orange-800">
+            禁排二線
+          </button>
+          <button type="button" data-brush="clear" onclick="setUserBrush('clear')" class="brush-btn px-3.5 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-slate-600">
+            清除該日
+          </button>
+        </div>
+      </div>
+
+      <!-- 月曆格子 -->
+      <div class="grid grid-cols-7 gap-1.5 text-center mb-4" id="userCalendarGrid"></div>
+
+      <!-- 備註與送出 -->
+      <div class="mb-4">
+        <label class="block text-sm font-bold text-slate-700 mb-1">3. 特殊備註（選填）</label>
+        <input type="text" id="userRemarks" placeholder="例如：受訓前後希望連休、體檢日等" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
+        <span id="userSaveStatus" class="text-sm text-slate-500">尚未送出變更</span>
+        <div class="flex gap-2">
+          <button type="button" onclick="clearMyMonthDemand()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-50">
+            清空重填
+          </button>
+          <button type="button" onclick="saveMyDemandToCloud()" class="px-6 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow">
+            儲存並送出需求
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ======================================================================= -->
+<!-- 畫面二：管理員排班後台（需密碼 0000 解鎖） -->
+<!-- ======================================================================= -->
+<section id="adminView" class="hidden max-w-[1440px] mx-auto p-4">
+  <!-- 管理員分頁與月份列 -->
+  <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <button onclick="switchAdminTab('schedule')" id="tab-schedule" class="admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-white">
+        1. 差勤管制表與排班
+      </button>
+      <button onclick="switchAdminTab('demands')" id="tab-demands" class="admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">
+        2. 全員需求與長期公差
+      </button>
+      <button onclick="switchAdminTab('staff')" id="tab-staff" class="admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">
+        3. 人員編制與晉升 (R→A→C)
+      </button>
+      <button onclick="switchAdminTab('cloud')" id="tab-cloud" class="admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">
+        4. 雲端連線設定
+      </button>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="text-sm font-bold text-slate-600">管制月份：</label>
+      <input type="month" id="adminMonth" onchange="onAdminMonthChange()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-bold" />
+      <button onclick="syncAllFromCloud(true)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">
+        重新抓取雲端資料
+      </button>
+    </div>
+  </div>
+
+  <!-- 分頁 1：差勤管制表、微調畫筆、智慧互換建議、匯出 Excel -->
+  <div id="panel-schedule">
+    <!-- 操作工具列 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="runAutoSchedule()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold shadow">
+            一鍵全自動排班
+          </button>
+          <button onclick="generateSwapSuggestions()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">
+            產生均衡互換建議
+          </button>
+          <button onclick="learnAndSaveSchedule()" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold">
+            定案並學習本次微調
+          </button>
+          <button onclick="undoSchedule()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-50">
+            復原上一步
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="exportOfficialExcel()" class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow">
+            匯出標準 Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- 直覺微調畫筆 -->
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t text-xs">
+        <span class="font-bold text-slate-600 mr-1">點擊格子快填：</span>
+        <button onclick="setAdminBrush('SWAP')" id="abrush-SWAP" class="abrush px-2.5 py-1 rounded border font-bold bg-indigo-100 border-indigo-500 text-indigo-900">同日兩人對調</button>
+        <button onclick="setAdminBrush('C')" id="abrush-C" class="abrush px-2.5 py-1 rounded border font-bold bg-white">C</button>
+        <button onclick="setAdminBrush('C2')" id="abrush-C2" class="abrush px-2.5 py-1 rounded border font-bold bg-white">C2</button>
+        <button onclick="setAdminBrush('A')" id="abrush-A" class="abrush px-2.5 py-1 rounded border font-bold bg-white">A</button>
+        <button onclick="setAdminBrush('A2')" id="abrush-A2" class="abrush px-2.5 py-1 rounded border font-bold bg-white">A2</button>
+        <button onclick="setAdminBrush('R')" id="abrush-R" class="abrush px-2.5 py-1 rounded border font-bold bg-white">R</button>
+        <button onclick="setAdminBrush('R2')" id="abrush-R2" class="abrush px-2.5 py-1 rounded border font-bold bg-white">R2</button>
+        <button onclick="setAdminBrush('B')" id="abrush-B" class="abrush px-2.5 py-1 rounded border font-bold bg-white">B</button>
+        <button onclick="setAdminBrush('OD')" id="abrush-OD" class="abrush px-2.5 py-1 rounded border font-bold bg-white">OD</button>
+        <button onclick="setAdminBrush('休')" id="abrush-休" class="abrush px-2.5 py-1 rounded border font-bold bg-gray-200">休</button>
+        <button onclick="setAdminBrush('事')" id="abrush-事" class="abrush px-2.5 py-1 rounded border font-bold bg-gray-200">事</button>
+        <button onclick="setAdminBrush('喪')" id="abrush-喪" class="abrush px-2.5 py-1 rounded border font-bold bg-gray-200">喪</button>
+        <button onclick="setAdminBrush('檢')" id="abrush-檢" class="abrush px-2.5 py-1 rounded border font-bold bg-gray-200">檢</button>
+        <button onclick="setAdminBrush('體')" id="abrush-體" class="abrush px-2.5 py-1 rounded border font-bold bg-gray-200">體</button>
+        <button onclick="setAdminBrush('')" id="abrush-EMPTY" class="abrush px-2.5 py-1 rounded border font-bold bg-white text-slate-500">清空(留守)</button>
+      </div>
+
+      <!-- 智慧均衡互換建議區塊 -->
+      <div id="swapSuggestionBox" class="hidden bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-bold text-indigo-900">AI 均衡互換建議（點擊即可一鍵對調以平衡 1線 / 2線 / 假日勤務）</span>
+          <button onclick="document.getElementById('swapSuggestionBox').classList.add('hidden')" class="text-xs text-indigo-600 hover:underline">關閉</button>
+        </div>
+        <div id="swapSuggestionList" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- 公文原版格式差勤管制表 -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 overflow-x-auto">
+      <div id="officialScheduleContainer"></div>
+      <div class="mt-3">
+        <label class="block text-xs font-bold text-slate-600 mb-1">底部備註欄（可自由編輯，將一併匯出至 Excel）：</label>
+        <textarea id="scheduleRemarks" rows="3" onchange="saveScheduleRemarks()" class="w-full border border-slate-300 rounded p-2 text-sm font-serif" placeholder="1. 上月底交接 75R / 2線&#10;2. 本月演訓、全兵力或會議日期"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- 分頁 2：全員需求總覽與跨日長期公差 -->
+  <div id="panel-demands" class="hidden space-y-4">
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+      <h3 class="text-lg font-bold mb-3">新增跨日長期公差 / 受訓（自動灰底合併儲存格）</h3>
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">人員</label>
+          <select id="taskStaffSelect" class="w-full border rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">公差/受訓名稱</label>
+          <input type="text" id="taskTitle" placeholder="如：士高班、空作部、出國、戰傷" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">起始日 (1~31)</label>
+          <input type="number" id="taskStart" min="1" max="31" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">結束日 (1~31)</label>
+          <input type="number" id="taskEnd" min="1" max="31" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <button onclick="addSpecialTask()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">
+          加入公差區間
+        </button>
+      </div>
+      <div id="specialTaskList" class="mt-4 flex flex-wrap gap-2"></div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+      <h3 class="text-lg font-bold mb-3">本月全員填報需求總覽（雲端即時同步）</h3>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm border-collapse border border-slate-300">
+          <thead class="bg-slate-100">
+            <tr>
+              <th class="border p-2">階段</th>
+              <th class="border p-2">姓名</th>
+              <th class="border p-2">預假 (休)</th>
+              <th class="border p-2">事/喪假</th>
+              <th class="border p-2">想排一線</th>
+              <th class="border p-2">想排二線</th>
+              <th class="border p-2">禁排 1/2 線</th>
+              <th class="border p-2">備註</th>
+            </tr>
+          </thead>
+          <tbody id="adminDemandsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 分頁 3：人員編制與晉升 (R → A → C) -->
+  <div id="panel-staff" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <h3 class="text-lg font-bold">人員編制、調入調出與晉等管理（R 晉 A 再晉 C）</h3>
+        <p class="text-xs text-slate-500">調整後自動儲存至雲端並即時套用至排班演算法</p>
+      </div>
+      <div class="flex gap-2">
+        <input type="text" id="newStaffName" placeholder="新調入人員姓名" class="border rounded-lg px-3 py-1.5 text-sm" />
+        <select id="newStaffStage" class="border rounded-lg px-3 py-1.5 text-sm">
+          <option value="R">R 階段</option>
+          <option value="A">A 階段</option>
+          <option value="C">C 階段</option>
+        </select>
+        <button onclick="addNewStaff()" class="px-4 py-1.5 rounded-lg bg-sky-600 text-white text-sm font-bold">調入新增</button>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm border-collapse border border-slate-300">
+        <thead class="bg-slate-100">
+          <tr>
+            <th class="border p-2">順序</th>
+            <th class="border p-2">階段</th>
+            <th class="border p-2">姓名</th>
+            <th class="border p-2">年度慰休額度</th>
+            <th class="border p-2">專責屬性</th>
+            <th class="border p-2">晉升 / 調動操作</th>
+          </tr>
+        </thead>
+        <tbody id="staffManageBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 分頁 4：Supabase 雲端連線設定 -->
+  <div id="panel-cloud" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-5 max-w-2xl">
+    <h3 class="text-lg font-bold mb-2">Supabase 雲端資料庫連線設定</h3>
+    <p class="text-sm text-slate-500 mb-4">填入 Supabase 的 Project URL 與 anon public key 後，全隊手機與電腦將自動雲端同步。</p>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Project URL</label>
+        <input type="text" id="cfgSupabaseUrl" class="w-full border rounded-lg px-3 py-2 text-sm font-mono" placeholder="https://xxxx.supabase.co" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Anon Public Key</label>
+        <input type="text" id="cfgSupabaseKey" class="w-full border rounded-lg px-3 py-2 text-sm font-mono" placeholder="eyJhbGciOi..." />
+      </div>
+      <button onclick="saveCloudConfig()" class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold">
+        儲存並測試雲端連線
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- 管理員密碼輸入彈窗 -->
+<div id="adminModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-6">
+    <h3 class="text-lg font-bold mb-2">管理員驗證</h3>
+    <p class="text-sm text-slate-500 mb-4">請輸入管理員密碼以檢視全隊班表與統計</p>
+    <input type="password" id="adminPwdInput" onkeydown="if(event.key==='Enter') verifyAdminPwd()" placeholder="請輸入密碼" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-center text-lg tracking-widest mb-4" />
+    <div class="flex justify-end gap-2">
+      <button onclick="closeAdminGate()" class="px-4 py-2 rounded-lg border text-sm">取消</button>
+      <button onclick="verifyAdminPwd()" class="px-5 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">確認進入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// 1. 基礎人員與 2026(115年) 行政院紅字例假日資料
+// =========================================================================
+const DEFAULT_STAFF = [
+  { id: "s1", stage: "C", name: "張展鵬", annualLeave: 30, role: "B_ONLY" },
+  { id: "s2", stage: "C", name: "邱瑞億", annualLeave: 30, role: "NORMAL" },
+  { id: "s3", stage: "C", name: "陳明冀", annualLeave: 30, role: "NORMAL" },
+  { id: "s4", stage: "C", name: "陳彥旭", annualLeave: 28, role: "NORMAL" },
+  { id: "s5", stage: "C", name: "黃士豪", annualLeave: 21, role: "NORMAL" },
+  { id: "s6", stage: "C", name: "李育憲", annualLeave: 28, role: "NORMAL" },
+  { id: "s7", stage: "C", name: "周庭緯", annualLeave: 30, role: "NORMAL" },
+  { id: "s8", stage: "C", name: "張明瑜", annualLeave: 28, role: "NORMAL" },
+  { id: "s9", stage: "A", name: "傅培剛", annualLeave: 28, role: "NORMAL" },
+  { id: "s10", stage: "A", name: "曾恒漢", annualLeave: 28, role: "NORMAL" },
+  { id: "s11", stage: "A", name: "彭世緯", annualLeave: 30, role: "NORMAL" },
+  { id: "s12", stage: "A", name: "林永倫", annualLeave: 30, role: "NORMAL" },
+  { id: "s13", stage: "A", name: "葉建新", annualLeave: 30, role: "NORMAL" },
+  { id: "s14", stage: "A", name: "蔡瑋珉", annualLeave: 30, role: "NORMAL" },
+  { id: "s15", stage: "A", name: "葛禮賢", annualLeave: 21, role: "NORMAL" },
+  { id: "s16", stage: "R", name: "曹詠翔", annualLeave: 21, role: "OD_FOCUS" },
+  { id: "s17", stage: "R", name: "蘇柏穎", annualLeave: 14, role: "OD_FOCUS" },
+  { id: "s18", stage: "R", name: "林建安", annualLeave: 30, role: "NORMAL" },
+  { id: "s19", stage: "R", name: "何曉蓓", annualLeave: 30, role: "OD_FOCUS" },
+  { id: "s20", stage: "R", name: "陳怡君", annualLeave: 21, role: "OD_FOCUS" }
+];
+
+const NATIONAL_HOLIDAYS_2026 = {
+  "2026-01": [1],
+  "2026-02": [16, 17, 18, 19, 20, 27],
+  "2026-04": [3, 6],
+  "2026-05": [1],
+  "2026-06": [19],
+  "2026-09": [25, 28],
+  "2026-10": [9],
+  "2026-12": [25]
+};
+
+const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"];
+
+let state = {
+  staff: JSON.parse(localStorage.getItem("sq_staff") || "null") || DEFAULT_STAFF,
+  demands: JSON.parse(localStorage.getItem("sq_demands") || "{}"),
+  specialTasks: JSON.parse(localStorage.getItem("sq_tasks") || "{}"),
+  schedules: JSON.parse(localStorage.getItem("sq_schedules") || "{}"),
+  remarks: JSON.parse(localStorage.getItem("sq_remarks") || "{}"),
+  aiWeights: JSON.parse(localStorage.getItem("sq_weights") || '{"preferBlock":1.2,"restAfterHard":1.5,"weekendBalance":1.4}'),
+  historyStack: []
+};
+
+let supabaseClient = null;
+let isAdminLoggedIn = false;
+let currentUserBrush = "rest";
+let currentAdminBrush = "SWAP";
+let swapFirstCell = null;
+
+// =========================================================================
+// 2. Supabase 初始化與雲端雙向同步
+// =========================================================================
+function initSupabase() {
+  const url = localStorage.getItem("sq_sb_url") || DEFAULT_SUPABASE_URL;
+  const key = localStorage.getItem("sq_sb_key") || DEFAULT_SUPABASE_ANON_KEY;
+  document.getElementById("cfgSupabaseUrl").value = url.includes("YOUR_PROJECT_ID") ? "" : url;
+  document.getElementById("cfgSupabaseKey").value = key.includes("YOUR_SUPABASE") ? "" : key;
+
+  const badge = document.getElementById("cloudBadge");
+  if (!url || !key || url.includes("YOUR_PROJECT_ID") || key.includes("YOUR_SUPABASE")) {
+    badge.textContent = "本機模式（未填雲端金鑰）";
+    badge.className = "text-xs px-2 py-0.5 rounded bg-amber-600 text-white";
+    return false;
+  }
+  try {
+    supabaseClient = window.supabase.createClient(url, key);
+    badge.textContent = "雲端已連線";
+    badge.className = "text-xs px-2 py-0.5 rounded bg-emerald-600 text-white";
+    return true;
+  } catch (e) {
+    badge.textContent = "雲端連線失敗";
+    badge.className = "text-xs px-2 py-0.5 rounded bg-rose-600 text-white";
+    return false;
+  }
+}
+
+function saveCloudConfig() {
+  const url = document.getElementById("cfgSupabaseUrl").value.trim();
+  const key = document.getElementById("cfgSupabaseKey").value.trim();
+  localStorage.setItem("sq_sb_url", url);
+  localStorage.setItem("sq_sb_key", key);
+  if (initSupabase()) {
+    syncAllFromCloud(true);
+  }
+}
+
+async function syncAllFromCloud(showAlert = false) {
+  if (!supabaseClient) return;
+  try {
+    const { data: storeRows } = await supabaseClient.from("sched_store").select("*");
+    if (storeRows) {
+      storeRows.forEach(row => {
+        if (row.store_key === "staff" && Array.isArray(row.payload)) state.staff = row.payload;
+        if (row.store_key === "specialTasks") state.specialTasks = row.payload || {};
+        if (row.store_key === "schedules") state.schedules = row.payload || {};
+        if (row.store_key === "remarks") state.remarks = row.payload || {};
+        if (row.store_key === "aiWeights") state.aiWeights = row.payload || state.aiWeights;
+      });
+    }
+    const { data: demandRows } = await supabaseClient.from("member_demands").select("*");
+    if (demandRows) {
+      demandRows.forEach(r => {
+        if (!state.demands[r.year_month]) state.demands[r.year_month] = {};
+        state.demands[r.year_month][r.staff_name] = {
+          rest: r.rest_days || [],
+          leave: r.leave_days || [],
+          funeral: r.funeral_days || [],
+          want1: r.want_line1 || [],
+          want2: r.want_line2 || [],
+          no1: r.no_line1 || [],
+          no2: r.no_line2 || [],
+          remarks: r.remarks || ""
+        };
+      });
+    }
+    persistLocal();
+    refreshAllUI();
+    if (showAlert) alert("已從雲端同步最新資料！");
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+async function pushStoreToCloud(key, payload) {
+  persistLocal();
+  if (!supabaseClient) return;
+  try {
+    await supabaseClient.from("sched_store").upsert({
+      store_key: key,
+      payload,
+      updated_at: new Date().toISOString()
+    });
+  } catch (e) {
+    console.error("雲端寫入失敗", e);
+  }
+}
+
+function persistLocal() {
+  localStorage.setItem("sq_staff", JSON.stringify(state.staff));
+  localStorage.setItem("sq_demands", JSON.stringify(state.demands));
+  localStorage.setItem("sq_tasks", JSON.stringify(state.specialTasks));
+  localStorage.setItem("sq_schedules", JSON.stringify(state.schedules));
+  localStorage.setItem("sq_remarks", JSON.stringify(state.remarks));
+  localStorage.setItem("sq_weights", JSON.stringify(state.aiWeights));
+}
+
+// =========================================================================
+// 3. 日期與行政院紅字例休計算
+// =========================================================================
+function getDaysInMonth(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+function isRedHoliday(ym, day) {
+  const [y, m] = ym.split("-").map(Number);
+  const dow = new Date(y, m - 1, day).getDay();
+  const nats = NATIONAL_HOLIDAYS_2026[ym] || [];
+  return dow === 0 || dow === 6 || nats.includes(day);
+}
+
+function getMonthlyRestQuota(ym) {
+  const days = getDaysInMonth(ym);
+  let redCount = 0;
+  for (let d = 1; d <= days; d++) {
+    if (isRedHoliday(ym, d)) redCount++;
+  }
+  return { redCount, quota: redCount + 2 };
+}
+
+// =========================================================================
+// 4. 同仁需求填報前台（嚴格隱私：僅載入所選姓名本人資料）
+// =========================================================================
+function populateStaffDropdowns() {
+  const userSel = document.getElementById("userNameSelect");
+  const taskSel = document.getElementById("taskStaffSelect");
+  const prevUser = userSel.value;
+  userSel.innerHTML = `<option value="">-- 請點選姓名 --</option>` +
+    state.staff.map(s => `<option value="${s.name}">${s.stage}階段 - ${s.name}</option>`).join("");
+  if (prevUser) userSel.value = prevUser;
+
+  taskSel.innerHTML = state.staff.map(s => `<option value="${s.name}">${s.stage}階段 - ${s.name}</option>`).join("");
+}
+
+function setUserBrush(b) {
+  currentUserBrush = b;
+  document.querySelectorAll(".brush-btn").forEach(btn => {
+    btn.classList.toggle("ring-2", btn.dataset.brush === b);
+    btn.classList.toggle("ring-sky-600", btn.dataset.brush === b);
+  });
+}
+
+async function onUserSelectChange() {
+  const name = document.getElementById("userNameSelect").value;
+  const ym = document.getElementById("userMonth").value;
+  const body = document.getElementById("userFormBody");
+  if (!name) {
+    body.classList.add("opacity-40", "pointer-events-none");
+    document.getElementById("quotaSummary").textContent = "請先選擇姓名";
+    return;
+  }
+  body.classList.remove("opacity-40", "pointer-events-none");
+
+  // 僅查詢該位同仁本人的雲端紀錄（隱私隔離）
+  if (supabaseClient) {
+    const rowId = `${ym}__${name}`;
+    const { data } = await supabaseClient.from("member_demands").select("*").eq("id", rowId).maybeSingle();
+    if (data) {
+      if (!state.demands[ym]) state.demands[ym] = {};
+      state.demands[ym][name] = {
+        rest: data.rest_days || [],
+        leave: data.leave_days || [],
+        funeral: data.funeral_days || [],
+        want1: data.want_line1 || [],
+        want2: data.want_line2 || [],
+        no1: data.no_line1 || [],
+        no2: data.no_line2 || [],
+        remarks: data.remarks || ""
+      };
+    }
+  }
+  renderUserCalendar();
+}
+
+function getMyDemandObj(ym, name) {
+  if (!state.demands[ym]) state.demands[ym] = {};
+  if (!state.demands[ym][name]) {
+    state.demands[ym][name] = { rest: [], leave: [], funeral: [], want1: [], want2: [], no1: [], no2: [], remarks: "" };
+  }
+  return state.demands[ym][name];
+}
+
+function renderUserCalendar() {
+  const name = document.getElementById("userNameSelect").value;
+  const ym = document.getElementById("userMonth").value;
+  if (!name || !ym) return;
+
+  const dObj = getMyDemandObj(ym, name);
+  document.getElementById("userRemarks").value = dObj.remarks || "";
+
+  const { redCount, quota } = getMonthlyRestQuota(ym);
+  document.getElementById("quotaSummary").textContent = `已選預假 ${dObj.rest.length} 天 / 應休 ${quota} 天`;
+  document.getElementById("holidayCountHint").textContent = `(本月紅字例休 ${redCount} 天 + 2 天)`;
+
+  const [y, m] = ym.split("-").map(Number);
+  const days = getDaysInMonth(ym);
+  const firstDow = new Date(y, m - 1, 1).getDay();
+
+  let html = WEEKDAY_NAMES.map((w, i) =>
+    `<div class="py-1 text-xs font-bold ${i === 0 || i === 6 ? "text-rose-600" : "text-slate-500"}">週${w}</div>`
+  ).join("");
+
+  for (let i = 0; i < firstDow; i++) html += `<div></div>`;
+
+  for (let d = 1; d <= days; d++) {
+    const isRed = isRedHoliday(ym, d);
+    let tag = "";
+    let cls = isRed ? "bg-rose-50/60 border-rose-200" : "bg-white border-slate-200";
+    if (dObj.rest.includes(d)) { tag = "休"; cls = "bg-slate-700 text-white border-slate-800"; }
+    else if (dObj.leave.includes(d)) { tag = "事"; cls = "bg-amber-400 text-slate-900 border-amber-500"; }
+    else if (dObj.funeral.includes(d)) { tag = "喪"; cls = "bg-purple-600 text-white border-purple-700"; }
+    else if (dObj.want1.includes(d)) { tag = "排一線"; cls = "bg-emerald-600 text-white border-emerald-700"; }
+    else if (dObj.want2.includes(d)) { tag = "排二線"; cls = "bg-sky-600 text-white border-sky-700"; }
+    else if (dObj.no1.includes(d)) { tag = "禁一線"; cls = "bg-rose-100 text-rose-800 border-rose-300"; }
+    else if (dObj.no2.includes(d)) { tag = "禁二線"; cls = "bg-orange-100 text-orange-800 border-orange-300"; }
+
+    html += `
+      <button type="button" onclick="toggleUserDay(${d})" class="border rounded-lg p-1.5 min-h-[54px] flex flex-col items-center justify-between transition hover:scale-[1.02] ${cls}">
+        <span class="text-xs font-bold ${!tag && isRed ? "text-rose-600" : ""}">${d}</span>
+        <span class="text-[11px] font-bold leading-tight">${tag || "&nbsp;"}</span>
+      </button>
+    `;
+  }
+  document.getElementById("userCalendarGrid").innerHTML = html;
+}
+
+function toggleUserDay(day) {
+  const name = document.getElementById("userNameSelect").value;
+  const ym = document.getElementById("userMonth").value;
+  if (!name) return;
+  const dObj = getMyDemandObj(ym, name);
+  const { quota } = getMonthlyRestQuota(ym);
+
+  const removeFromAll = () => {
+    ["rest", "leave", "funeral", "want1", "want2", "no1", "no2"].forEach(k => {
+      dObj[k] = dObj[k].filter(x => x !== day);
+    });
+  };
+
+  if (currentUserBrush === "clear") {
+    removeFromAll();
+  } else {
+    const already = dObj[currentUserBrush].includes(day);
+    removeFromAll();
+    if (!already) {
+      if (currentUserBrush === "rest" && dObj.rest.length >= quota) {
+        alert(`本月預假上限為 ${quota} 天（紅字例休 + 2 天）！`);
+        return;
+      }
+      dObj[currentUserBrush].push(day);
+      dObj[currentUserBrush].sort((a, b) => a - b);
+    }
+  }
+  document.getElementById("userSaveStatus").textContent = "有未儲存的修改，請記得點擊「儲存並送出需求」";
+  renderUserCalendar();
+}
+
+function clearMyMonthDemand() {
+  const name = document.getElementById("userNameSelect").value;
+  const ym = document.getElementById("userMonth").value;
+  if (!name || !confirm(`確定要清空 ${name} 在 ${ym} 的所有標記嗎？`)) return;
+  state.demands[ym][name] = { rest: [], leave: [], funeral: [], want1: [], want2: [], no1: [], no2: [], remarks: "" };
+  renderUserCalendar();
+}
+
+async function saveMyDemandToCloud() {
+  const name = document.getElementById("userNameSelect").value;
+  const ym = document.getElementById("userMonth").value;
+  if (!name) return;
+  const dObj = getMyDemandObj(ym, name);
+  dObj.remarks = document.getElementById("userRemarks").value.trim();
+  persistLocal();
+
+  const statusEl = document.getElementById("userSaveStatus");
+  statusEl.textContent = "雲端同步中...";
+
+  if (supabaseClient) {
+    const { error } = await supabaseClient.from("member_demands").upsert({
+      id: `${ym}__${name}`,
+      year_month: ym,
+      staff_name: name,
+      rest_days: dObj.rest,
+      leave_days: dObj.leave,
+      funeral_days: dObj.funeral,
+      want_line1: dObj.want1,
+      want_line2: dObj.want2,
+      no_line1: dObj.no1,
+      no_line2: dObj.no2,
+      remarks: dObj.remarks,
+      updated_at: new Date().toISOString()
+    });
+    if (error) {
+      statusEl.textContent = "雲端寫入失敗：" + error.message;
+      alert("雲端同步失敗，請確認網路或 Supabase 設定");
+      return;
+    }
+  }
+  statusEl.textContent = `已於 ${new Date().toLocaleTimeString()} 成功送出並同步！`;
+  alert(`${name} 的 ${ym} 需求已成功送出！`);
+}
+
+// =========================================================================
+// 5. 管理員密碼門禁（密碼：0000）與分頁控制
+// =========================================================================
+function openAdminGate() {
+  if (isAdminLoggedIn) {
+    switchMode("admin");
+    return;
+  }
+  document.getElementById("adminPwdInput").value = "";
+  document.getElementById("adminModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("adminPwdInput").focus(), 50);
+}
+
+function closeAdminGate() {
+  document.getElementById("adminModal").classList.add("hidden");
+}
+
+function verifyAdminPwd() {
+  const pwd = document.getElementById("adminPwdInput").value;
+  if (pwd === "0000") {
+    isAdminLoggedIn = true;
+    closeAdminGate();
+    switchMode("admin");
+    syncAllFromCloud(false);
+  } else {
+    alert("密碼錯誤！");
+  }
+}
+
+function logoutAdmin() {
+  isAdminLoggedIn = false;
+  switchMode("user");
+}
+
+function switchMode(mode) {
+  const isAdm = mode === "admin" && isAdminLoggedIn;
+  document.getElementById("userView").classList.toggle("hidden", isAdm);
+  document.getElementById("adminView").classList.toggle("hidden", !isAdm);
+  document.getElementById("btnAdminLogout").classList.toggle("hidden", !isAdm);
+  document.getElementById("btnUserMode").className = isAdm
+    ? "px-3 py-1.5 rounded text-sm font-medium bg-slate-700 text-slate-200"
+    : "px-3 py-1.5 rounded text-sm font-medium bg-sky-600 text-white";
+  document.getElementById("btnAdminMode").className = isAdm
+    ? "px-3 py-1.5 rounded text-sm font-medium bg-sky-600 text-white"
+    : "px-3 py-1.5 rounded text-sm font-medium bg-slate-700 text-slate-100";
+  if (isAdm) refreshAllUI();
+}
+
+function switchAdminTab(tab) {
+  ["schedule", "demands", "staff", "cloud"].forEach(t => {
+    document.getElementById(`panel-${t}`).classList.toggle("hidden", t !== tab);
+    const btn = document.getElementById(`tab-${t}`);
+    btn.className = t === tab
+      ? "admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-900 text-white"
+      : "admin-tab px-4 py-2 rounded-lg text-sm font-bold bg-slate-100 text-slate-700 hover:bg-slate-200";
+  });
+}
+
+function onAdminMonthChange() {
+  const ym = document.getElementById("adminMonth").value;
+  document.getElementById("userMonth").value = ym;
+  refreshAllUI();
+}
+
+// =========================================================================
+// 6. 12輪收斂核心排班演算法（整合想排1/2線、例休+2、跨組支援、長期公差扣減）
+// =========================================================================
+function runAutoSchedule() {
+  const ym = document.getElementById("adminMonth").value;
+  const days = getDaysInMonth(ym);
+  const { quota } = getMonthlyRestQuota(ym);
+  const monthDemands = state.demands[ym] || {};
+  const monthTasks = state.specialTasks[ym] || [];
+
+  // 儲存復原點
+  if (state.schedules[ym]) {
+    state.historyStack.push(JSON.parse(JSON.stringify(state.schedules[ym])));
+  }
+
+  // 初始化班表 grid[staffName][day]
+  const grid = {};
+  const locked = {};
+  state.staff.forEach(s => {
+    grid[s.name] = Array(days + 1).fill("");
+    locked[s.name] = Array(days + 1).fill(false);
+  });
+
+  // Step 1: 套用長期公差（自動跨日區間）
+  monthTasks.forEach(t => {
+    if (!grid[t.staffName]) return;
+    for (let d = Math.max(1, t.start); d <= Math.min(days, t.end); d++) {
+      grid[t.staffName][d] = t.title;
+      locked[t.staffName][d] = true;
+    }
+  });
+
+  // Step 2: 套用個人預假（休、事、喪）
+  state.staff.forEach(s => {
+    const dem = monthDemands[s.name];
+    if (!dem) return;
+    (dem.rest || []).forEach(d => { if (!locked[s.name][d]) { grid[s.name][d] = "休"; locked[s.name][d] = true; } });
+    (dem.leave || []).forEach(d => { if (!locked[s.name][d]) { grid[s.name][d] = "事"; locked[s.name][d] = true; } });
+    (dem.funeral || []).forEach(d => { if (!locked[s.name][d]) { grid[s.name][d] = "喪"; locked[s.name][d] = true; } });
+  });
+
+  // Step 3: 套用個人「想排一線 / 想排二線」願望（若該日尚未額滿且無衝突）
+  const line1Map = { C: "C", A: "A", R: "R" };
+  const line2Map = { C: "C2", A: "A2", R: "R2" };
+
+  for (let d = 1; d <= days; d++) {
+    state.staff.forEach(s => {
+      if (locked[s.name][d] || s.role === "B_ONLY") return;
+      const dem = monthDemands[s.name];
+      if (!dem) return;
+      if ((dem.want1 || []).includes(d)) {
+        const code = line1Map[s.stage];
+        const countToday = state.staff.filter(x => grid[x.name][d] === code).length;
+        if (countToday < 1) {
+          grid[s.name][d] = code;
+          locked[s.name][d] = true;
+        }
+      } else if ((dem.want2 || []).includes(d)) {
+        const code = line2Map[s.stage];
+        const countToday = state.staff.filter(x => grid[x.name][d] === code).length;
+        if (countToday < 1) {
+          grid[s.name][d] = code;
+          locked[s.name][d] = true;
+        }
+      }
+    });
+  }
+
+  // 統計輔助函數
+  const countShift = (name, codes) => {
+    let c = 0;
+    for (let d = 1; d <= days; d++) if (codes.includes(grid[name][d])) c++;
+    return c;
+  };
+  const countWeekendDuty = (name) => {
+    let c = 0;
+    for (let d = 1; d <= days; d++) {
+      if (isRedHoliday(ym, d) && ["C","C2","A","A2","R","R2","OD","B"].includes(grid[name][d])) c++;
+    }
+    return c;
+  };
+
+  // Step 4: 逐日指派 C, C2, A, A2, R, R2, OD
+  const dailySlots = ["C", "C2", "A", "A2", "R", "R2", "OD"];
+  for (let d = 1; d <= days; d++) {
+    const isRed = isRedHoliday(ym, d);
+    dailySlots.forEach(slot => {
+      // 若該日已由「想排1/2線」填滿則跳過
+      if (state.staff.some(s => grid[s.name][d] === slot)) return;
+
+      const isL1 = ["C", "A", "R"].includes(slot);
+      const isL2 = ["C2", "A2", "R2"].includes(slot);
+      const reqStage = slot.replace("2", "");
+
+      // 篩選可用候選人（支援跨階段補位：A可支援R，C可支援A）
+      let candidates = state.staff.filter(s => {
+        if (grid[s.name][d] !== "" || s.role === "B_ONLY") return false;
+        const dem = monthDemands[s.name] || {};
+        if (isL1 && (dem.no1 || []).includes(d)) return false;
+        if (isL2 && (dem.no2 || []).includes(d)) return false;
+
+        // 限制每人在隊比例上限
+        const inTeamDays = Array.from({ length: days }, (_, i) => i + 1).filter(x => !locked[s.name][x] || ["C","C2","A","A2","R","R2","OD"].includes(grid[s.name][x])).length;
+        const maxDuty = Math.max(2, Math.round((inTeamDays / days) * 13));
+        const curTotal = countShift(s.name, ["C","C2","A","A2","R","R2","OD"]);
+        if (curTotal >= maxDuty) return false;
+
+        // 避免連續超過 3 天高強度勤務
+        if (d >= 4 && ["C","A","R","OD"].includes(grid[s.name][d-1]) && ["C","A","R","OD"].includes(grid[s.name][d-2]) && ["C","A","R","OD"].includes(grid[s.name][d-3])) {
+          return false;
+        }
+        return true;
+      });
+
+      if (candidates.length === 0) return;
+
+      // 評分排序（分數越低越優先）
+      candidates.sort((a, b) => {
+        const score = (p) => {
+          let sc = 0;
+          const l1 = countShift(p.name, ["C", "A", "R"]);
+          const l2 = countShift(p.name, ["C2", "A2", "R2"]);
+          const od = countShift(p.name, ["OD"]);
+          const tot = l1 + l2 + od;
+
+          // 階段吻合度與跨組支援規則
+          if (slot === "OD") {
+            sc += (p.stage === "R" ? 0 : p.stage === "A" ? 35 : 80);
+            if (p.role === "OD_FOCUS") sc -= 25;
+            if (d > 1 && grid[p.name][d - 1] === "OD") sc -= 18 * state.aiWeights.preferBlock;
+          } else {
+            if (p.stage === reqStage) sc += 0;
+            else if (reqStage === "R" && p.stage === "A") sc += 25; // A支援R
+            else if (reqStage === "A" && p.stage === "C") sc += 30; // C支援A
+            else sc += 90;
+          }
+
+          // 總天數與 1線/2線平衡
+          sc += tot * 14;
+          if (isL1) sc += l1 * 12;
+          if (isL2) sc += l2 * 12;
+
+          // 2~3日同線別連續塊獎勵（符合實戰班表習慣）
+          if (d > 1 && grid[p.name][d - 1] === slot) {
+            const prev2 = d > 2 && grid[p.name][d - 2] === slot;
+            if (!prev2) sc -= 12 * state.aiWeights.preferBlock;
+            else sc += 20;
+          }
+
+          // 假日勤務平均化
+          if (isRed) sc += countWeekendDuty(p.name) * 18 * state.aiWeights.weekendBalance;
+
+          return sc;
+        };
+        return score(a) - score(b);
+      });
+
+      grid[candidates[0].name][d] = slot;
+    });
+  }
+
+  // Step 5: 自動補足每人「行政院紅字例休 + 2天」的休假（依在隊比例調整長期受訓者）
+  state.staff.forEach(s => {
+    let taskDays = 0;
+    for (let d = 1; d <= days; d++) {
+      if (locked[s.name][d] && !["休","事","喪","C","C2","A","A2","R","R2","OD"].includes(grid[s.name][d])) {
+        taskDays++;
+      }
+    }
+    const targetRest = Math.max(4, Math.round(quota * ((days - taskDays) / days)));
+    let curRest = countShift(s.name, ["休"]);
+
+    // 優先在週末紅字日與連續勤務隔日排休
+    const emptyDays = [];
+    for (let d = 1; d <= days; d++) {
+      if (grid[s.name][d] === "") emptyDays.push(d);
+    }
+    emptyDays.sort((a, b) => {
+      const wA = (isRedHoliday(ym, a) ? -20 : 0) + (a > 1 && ["C","A","R","OD"].includes(grid[s.name][a-1]) ? -15 * state.aiWeights.restAfterHard : 0);
+      const wB = (isRedHoliday(ym, b) ? -20 : 0) + (b > 1 && ["C","A","R","OD"].includes(grid[s.name][b-1]) ? -15 * state.aiWeights.restAfterHard : 0);
+      return wA - wB;
+    });
+
+    for (const d of emptyDays) {
+      if (curRest >= targetRest) break;
+      grid[s.name][d] = "休";
+      curRest++;
+    }
+  });
+
+  state.schedules[ym] = grid;
+  pushStoreToCloud("schedules", state.schedules);
+  renderOfficialSchedule();
+}
+
+// =========================================================================
+// 7. 智慧均衡互換建議與 AI 自我學習
+// =========================================================================
+function generateSwapSuggestions() {
+  const ym = document.getElementById("adminMonth").value;
+  const grid = state.schedules[ym];
+  if (!grid) return alert("請先執行「一鍵全自動排班」！");
+  const days = getDaysInMonth(ym);
+
+  const stats = state.staff.filter(s => s.role !== "B_ONLY").map(s => {
+    let l1 = 0, l2 = 0, wk = 0;
+    for (let d = 1; d <= days; d++) {
+      const v = grid[s.name]?.[d] || "";
+      if (["C","A","R"].includes(v)) l1++;
+      if (["C2","A2","R2"].includes(v)) l2++;
+      if (isRedHoliday(ym, d) && ["C","C2","A","A2","R","R2","OD"].includes(v)) wk++;
+    }
+    return { ...s, l1, l2, wk, tot: l1 + l2 };
+  });
+
+  const suggestions = [];
+  ["C", "A", "R"].forEach(stg => {
+    const grp = stats.filter(s => s.stage === stg).sort((a, b) => b.tot - a.tot);
+    if (grp.length < 2) return;
+    const high = grp[0];
+    const low = grp[grp.length - 1];
+    if (high.tot - low.tot >= 2) {
+      for (let d = 1; d <= days; d++) {
+        const hv = grid[high.name][d];
+        const lv = grid[low.name][d];
+        if (["C","C2","A","A2","R","R2"].includes(hv) && lv === "") {
+          suggestions.push({
+            day: d,
+            from: high.name,
+            to: low.name,
+            shift: hv,
+            desc: `第 ${d} 日：將【${high.name}】(${high.l1}/${high.l2}) 的「${hv}」移交給【${low.name}】(${low.l1}/${low.l2})`
+          });
+          break;
+        }
+      }
+    }
+  });
+
+  const box = document.getElementById("swapSuggestionBox");
+  const list = document.getElementById("swapSuggestionList");
+  box.classList.remove("hidden");
+  if (suggestions.length === 0) {
+    list.innerHTML = `<div class="text-emerald-800 font-bold">目前各階段 1線、2線與假日勤務已相當平均，無需大幅對調！</div>`;
+    return;
+  }
+  list.innerHTML = suggestions.map((sg, idx) => `
+    <div class="bg-white border border-indigo-200 rounded p-2 flex items-center justify-between gap-2">
+      <span>${sg.desc}</span>
+      <button onclick="applySuggestion('${sg.from}','${sg.to}',${sg.day})" class="px-2.5 py-1 bg-indigo-600 text-white rounded font-bold shrink-0">一鍵套用</button>
+    </div>
+  `).join("");
+}
+
+function applySuggestion(fromName, toName, day) {
+  const ym = document.getElementById("adminMonth").value;
+  const grid = state.schedules[ym];
+  state.historyStack.push(JSON.parse(JSON.stringify(grid)));
+  const tmp = grid[fromName][day];
+  grid[fromName][day] = grid[toName][day];
+  grid[toName][day] = tmp;
+  pushStoreToCloud("schedules", state.schedules);
+  renderOfficialSchedule();
+  generateSwapSuggestions();
+}
+
+function learnAndSaveSchedule() {
+  const ym = document.getElementById("adminMonth").value;
+  const grid = state.schedules[ym];
+  if (!grid) return;
+  const days = getDaysInMonth(ym);
+
+  // 統計實際班表中的連續區塊與高強度後排休比例，微調下次排班權重
+  let blockHits = 0, restAfterHardHits = 0;
+  state.staff.forEach(s => {
+    for (let d = 2; d <= days; d++) {
+      const prev = grid[s.name]?.[d - 1] || "";
+      const cur = grid[s.name]?.[d] || "";
+      if (prev && prev === cur && ["C","C2","A","A2","R","R2","OD"].includes(cur)) blockHits++;
+      if (["C","A","R","OD"].includes(prev) && cur === "休") restAfterHardHits++;
+    }
+  });
+
+  state.aiWeights.preferBlock = Number(Math.min(2.0, Math.max(0.8, blockHits / 25)).toFixed(2));
+  state.aiWeights.restAfterHard = Number(Math.min(2.2, Math.max(1.0, restAfterHardHits / 18)).toFixed(2));
+  pushStoreToCloud("aiWeights", state.aiWeights);
+  pushStoreToCloud("schedules", state.schedules);
+  alert(`已定案並同步至雲端！\nAI 已根據本次班表更新偏好權重（連續區塊係數: ${state.aiWeights.preferBlock}，高強度後排休係數: ${state.aiWeights.restAfterHard}），下次自動排班將直接套用。`);
+}
+
+function undoSchedule() {
+  const ym = document.getElementById("adminMonth").value;
+  if (state.historyStack.length === 0) return alert("已無上一步紀錄");
+  state.schedules[ym] = state.historyStack.pop();
+  pushStoreToCloud("schedules", state.schedules);
+  renderOfficialSchedule();
+}
+
+// =========================================================================
+// 8. 渲染公文原版格式《差勤管制表》（標楷體、灰底跨欄合併、留守人數計算）
+// =========================================================================
+const GRAY_KEYWORDS = ["休", "事", "喪", "體", "檢", "考", "公", "補", "中階幹部", "空作部", "士高班", "士長班", "戰傷", "出國", "天龍", "授課", "官校", "國防部", "作參班", "數據鏈路", "戰精班", "陪產假", "防訓", "合署"];
+function isGrayCell(val) {
+  if (!val) return false;
+  return GRAY_KEYWORDS.some(k => val.includes(k));
+}
+
+function setAdminBrush(b) {
+  currentAdminBrush = b;
+  swapFirstCell = null;
+  document.querySelectorAll(".abrush").forEach(btn => {
+    btn.classList.remove("ring-2", "ring-sky-600");
+  });
+  const target = document.getElementById(`abrush-${b === "" ? "EMPTY" : b}`);
+  if (target) target.classList.add("ring-2", "ring-sky-600");
+}
+
+function onCellClick(staffName, day) {
+  const ym = document.getElementById("adminMonth").value;
+  const grid = state.schedules[ym];
+  if (!grid) return;
+
+  if (currentAdminBrush === "SWAP") {
+    if (!swapFirstCell) {
+      swapFirstCell = { staffName, day };
+      renderOfficialSchedule();
+    } else {
+      if (swapFirstCell.day !== day) {
+        alert("請點選「同一天」的另一位人員進行勤務對調！");
+        swapFirstCell = null;
+        renderOfficialSchedule();
+        return;
+      }
+      state.historyStack.push(JSON.parse(JSON.stringify(grid)));
+      const tmp = grid[swapFirstCell.staffName][day];
+      grid[swapFirstCell.staffName][day] = grid[staffName][day];
+      grid[staffName][day] = tmp;
+      swapFirstCell = null;
+      pushStoreToCloud("schedules", state.schedules);
+      renderOfficialSchedule();
+    }
+  } else {
+    state.historyStack.push(JSON.parse(JSON.stringify(grid)));
+    grid[staffName][day] = currentAdminBrush;
+    pushStoreToCloud("schedules", state.schedules);
+    renderOfficialSchedule();
+  }
+}
+
+function renderOfficialSchedule() {
+  const ym = document.getElementById("adminMonth").value;
+  const [y, m] = ym.split("-").map(Number);
+  const rocYear = y - 1911;
+  const cnMonths = ["","一","二","三","四","五","六","七","八","九","十","十一","十二"];
+  const days = getDaysInMonth(ym);
+
+  if (!state.schedules[ym]) {
+    state.schedules[ym] = {};
+    state.staff.forEach(s => { state.schedules[ym][s.name] = Array(days + 1).fill(""); });
+  }
+  const grid = state.schedules[ym];
+  document.getElementById("scheduleRemarks").value = state.remarks[ym] || "";
+
+  let html = `<table class="kai-table w-full min-w-[1150px]">
+    <thead>
+      <tr>
+        <th colspan="${days + 9}" class="text-lg font-bold py-2 bg-white border-b-2">
+          空軍第二預警機中隊空勤攔管官${rocYear}年${cnMonths[m]}月份差勤管制表
+        </th>
+      </tr>
+      <tr>
+        <th rowspan="2" class="diag-cell">
+          <span class="diag-top">日期</span>
+          <span class="diag-bottom">階段</span>
+        </th>
+        <th class="min-w-[66px] font-bold">日期</th>`;
+
+  for (let d = 1; d <= days; d++) {
+    const red = isRedHoliday(ym, d);
+    html += `<th class="min-w-[26px] ${red ? "cell-gray" : ""}">${d}</th>`;
+  }
+  html += `
+        <th rowspan="2" class="w-9 text-xs leading-tight">本月<br>1線<br>天數</th>
+        <th rowspan="2" class="w-9 text-xs leading-tight">本月<br>2線<br>天數</th>
+        <th rowspan="2" class="w-9 text-xs leading-tight">本月<br>休假<br>天數</th>
+        <th rowspan="2" class="w-9 text-xs leading-tight">年度<br>慰休<br>天數</th>
+        <th rowspan="2" class="w-8 text-xs leading-tight">慰休<br>天數</th>
+        <th rowspan="2" class="w-8 text-xs leading-tight">差勤<br>天數</th>
+        <th rowspan="2" class="w-8 text-xs leading-tight">假日<br>差勤</th>
+      </tr>
+      <tr>
+        <th class="font-bold">星期</th>`;
+
+  for (let d = 1; d <= days; d++) {
+    const dow = new Date(y, m - 1, d).getDay();
+    const red = isRedHoliday(ym, d);
+    html += `<th class="${red ? "cell-gray" : ""}">${WEEKDAY_NAMES[dow]}</th>`;
+  }
+  html += `</tr></thead><tbody>`;
+
+  // 依階段 C -> A -> R 分組渲染
+  const stages = ["C", "A", "R"];
+  stages.forEach(stg => {
+    const members = state.staff.filter(s => s.stage === stg);
+    members.forEach((person, idx) => {
+      const row = grid[person.name] || Array(days + 1).fill("");
+      let l1 = 0, l2 = 0, rest = 0, dutyTotal = 0, holidayDuty = 0;
+
+      for (let d = 1; d <= days; d++) {
+        const v = row[d] || "";
+        if (["C", "A", "R"].includes(v)) l1++;
+        if (["C2", "A2", "R2"].includes(v)) l2++;
+        if (v === "休") rest++;
+        if (["C", "C2", "A", "A2", "R", "R2", "OD", "B"].includes(v)) {
+          dutyTotal++;
+          if (isRedHoliday(ym, d)) holidayDuty++;
+        }
+      }
+
+      html += `<tr>`;
+      if (idx === 0) {
+        html += `<td rowspan="${members.length}" class="font-bold text-base bg-white w-8">${stg}</td>`;
+      }
+      html += `<td class="font-bold whitespace-nowrap px-1 bg-white">${person.name}</td>`;
+
+      // 水平合併連續相同長期公差（長度 >= 2 且非單字班別）
+      let d = 1;
+      while (d <= days) {
+        const val = row[d] || "";
+        let span = 1;
+        if (val.length >= 2 && !["C2", "A2", "R2", "OD"].includes(val)) {
+          while (d + span <= days && row[d + span] === val) span++;
+        }
+        const gray = isGrayCell(val);
+        const isSel = swapFirstCell && swapFirstCell.staffName === person.name && swapFirstCell.day === d;
+        html += `<td colspan="${span}" onclick="onCellClick('${person.name}', ${d})" class="cursor-pointer hover:bg-sky-100 ${gray ? "cell-gray" : ""} ${isSel ? "selected-swap" : ""}">${val}</td>`;
+        d += span;
+      }
+
+      html += `
+        <td class="font-bold">${l1}</td>
+        <td class="font-bold">${l2}</td>
+        <td class="font-bold">${rest}</td>
+        <td class="font-bold">${person.annualLeave}</td>
+        <td></td>
+        <td>${dutyTotal}</td>
+        <td>${holidayDuty}</td>
+      </tr>`;
+    });
+  });
+
+  // 底部留守人數（總人數 - 休 - 出國）與總人數
+  const totalStaffCount = state.staff.length;
+  html += `<tr class="font-bold"><td colspan="2" class="bg-white">留守人數</td>`;
+  for (let d = 1; d <= days; d++) {
+    let absent = 0;
+    state.staff.forEach(s => {
+      const v = grid[s.name]?.[d] || "";
+      if (v === "休" || v.includes("出國")) absent++;
+    });
+    html += `<td>${totalStaffCount - absent}</td>`;
+  }
+  html += `<td colspan="7" rowspan="2" class="bg-slate-50"></td></tr>`;
+
+  html += `<tr class="font-bold"><td colspan="2" class="bg-white">總人數</td>`;
+  for (let d = 1; d <= days; d++) {
+    html += `<td>${totalStaffCount}</td>`;
+  }
+  html += `</tr></tbody></table>`;
+
+  document.getElementById("officialScheduleContainer").innerHTML = html;
+}
+
+function saveScheduleRemarks() {
+  const ym = document.getElementById("adminMonth").value;
+  state.remarks[ym] = document.getElementById("scheduleRemarks").value;
+  pushStoreToCloud("remarks", state.remarks);
+}
+
+// =========================================================================
+// 9. 全員需求總覽、長期公差與人員晉升 (R → A → C)
+// =========================================================================
+function renderAdminDemandsAndTasks() {
+  const ym = document.getElementById("adminMonth").value;
+  const mDem = state.demands[ym] || {};
+  const tbody = document.getElementById("adminDemandsTableBody");
+
+  tbody.innerHTML = state.staff.map(s => {
+    const d = mDem[s.name] || {};
+    return `
+      <tr class="hover:bg-slate-50">
+        <td class="border p-2 text-center font-bold">${s.stage}</td>
+        <td class="border p-2 font-bold">${s.name}</td>
+        <td class="border p-2 text-slate-700">${(d.rest || []).join(", ") || "-"}</td>
+        <td class="border p-2 text-amber-800">${[...(d.leave||[]).map(x=>x+"(事)"), ...(d.funeral||[]).map(x=>x+"(喪)")].join(", ") || "-"}</td>
+        <td class="border p-2 text-emerald-700 font-semibold">${(d.want1 || []).join(", ") || "-"}</td>
+        <td class="border p-2 text-sky-700 font-semibold">${(d.want2 || []).join(", ") || "-"}</td>
+        <td class="border p-2 text-rose-700">${[...(d.no1||[]).map(x=>x+"(禁1)"), ...(d.no2||[]).map(x=>x+"(禁2)")].join(", ") || "-"}</td>
+        <td class="border p-2 text-xs text-slate-600">${d.remarks || ""}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const tasks = state.specialTasks[ym] || [];
+  document.getElementById("specialTaskList").innerHTML = tasks.map((t, idx) => `
+    <span class="inline-flex items-center gap-2 bg-slate-200 text-slate-800 px-3 py-1 rounded-full text-xs font-bold">
+      ${t.staffName}：${t.title}（${t.start}日～${t.end}日）
+      <button onclick="removeSpecialTask(${idx})" class="text-rose-600 hover:text-rose-800">✕</button>
+    </span>
+  `).join("");
+}
+
+function addSpecialTask() {
+  const ym = document.getElementById("adminMonth").value;
+  const staffName = document.getElementById("taskStaffSelect").value;
+  const title = document.getElementById("taskTitle").value.trim();
+  const start = parseInt(document.getElementById("taskStart").value, 10);
+  const end = parseInt(document.getElementById("taskEnd").value, 10);
+  if (!staffName || !title || isNaN(start) || isNaN(end) || start > end) {
+    return alert("請完整填寫公差名稱與正確起訖日期！");
+  }
+  if (!state.specialTasks[ym]) state.specialTasks[ym] = [];
+  state.specialTasks[ym].push({ staffName, title, start, end });
+  document.getElementById("taskTitle").value = "";
+  pushStoreToCloud("specialTasks", state.specialTasks);
+  renderAdminDemandsAndTasks();
+}
+
+function removeSpecialTask(idx) {
+  const ym = document.getElementById("adminMonth").value;
+  state.specialTasks[ym].splice(idx, 1);
+  pushStoreToCloud("specialTasks", state.specialTasks);
+  renderAdminDemandsAndTasks();
+}
+
+function renderStaffManage() {
+  const tbody = document.getElementById("staffManageBody");
+  tbody.innerHTML = state.staff.map((s, idx) => `
+    <tr class="hover:bg-slate-50">
+      <td class="border p-2 text-center">${idx + 1}</td>
+      <td class="border p-2 text-center font-bold">${s.stage}</td>
+      <td class="border p-2 font-bold">${s.name}</td>
+      <td class="border p-2 text-center">
+        <input type="number" value="${s.annualLeave}" onchange="updateStaffField(${idx}, 'annualLeave', Number(this.value))" class="w-16 border rounded px-1.5 py-0.5 text-center" />
+      </td>
+      <td class="border p-2 text-center">
+        <select onchange="updateStaffField(${idx}, 'role', this.value)" class="border rounded px-2 py-0.5 text-xs">
+          <option value="NORMAL" ${s.role==="NORMAL"?"selected":""}>一般輪值</option>
+          <option value="B_ONLY" ${s.role==="B_ONLY"?"selected":""}>專責 B 班</option>
+          <option value="OD_FOCUS" ${s.role==="OD_FOCUS"?"selected":""}>OD 重點輪值</option>
+        </select>
+      </td>
+      <td class="border p-2 text-center space-x-1">
+        ${s.stage === "R" ? `<button onclick="promoteStaff(${idx}, 'A')" class="px-2.5 py-1 bg-sky-600 text-white rounded text-xs font-bold">晉升 A 階段</button>` : ""}
+        ${s.stage === "A" ? `<button onclick="promoteStaff(${idx}, 'C')" class="px-2.5 py-1 bg-indigo-600 text-white rounded text-xs font-bold">晉升 C 階段</button>` : ""}
+        ${s.stage === "C" ? `<span class="text-xs text-slate-400">已達 C 階段</span>` : ""}
+        <button onclick="removeStaff(${idx})" class="px-2 py-1 bg-rose-100 text-rose-700 rounded text-xs font-bold ml-2">調出移除</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function promoteStaff(idx, targetStage) {
+  const person = state.staff[idx];
+  if (!confirm(`確定將【${person.name}】從 ${person.stage} 階段晉升至 ${targetStage} 階段嗎？`)) return;
+  person.stage = targetStage;
+  // 重新依 C -> A -> R 排序編制
+  const order = { C: 1, A: 2, R: 3 };
+  state.staff.sort((a, b) => order[a.stage] - order[b.stage]);
+  pushStoreToCloud("staff", state.staff);
+  refreshAllUI();
+}
+
+function updateStaffField(idx, field, val) {
+  state.staff[idx][field] = val;
+  pushStoreToCloud("staff", state.staff);
+}
+
+function addNewStaff() {
+  const name = document.getElementById("newStaffName").value.trim();
+  const stage = document.getElementById("newStaffStage").value;
+  if (!name) return alert("請輸入新進人員姓名");
+  state.staff.push({ id: "s" + Date.now(), stage, name, annualLeave: 21, role: "NORMAL" });
+  const order = { C: 1, A: 2, R: 3 };
+  state.staff.sort((a, b) => order[a.stage] - order[b.stage]);
+  document.getElementById("newStaffName").value = "";
+  pushStoreToCloud("staff", state.staff);
+  refreshAllUI();
+}
+
+function removeStaff(idx) {
+  const person = state.staff[idx];
+  if (!confirm(`確定將【${person.name}】辦理調出移除嗎？`)) return;
+  state.staff.splice(idx, 1);
+  pushStoreToCloud("staff", state.staff);
+  refreshAllUI();
+}
+
+// =========================================================================
+// 10. 匯出公文標準格式 Excel (.xlsx，含真實 COUNTIF 公式與合併儲存格)
+// =========================================================================
+function exportOfficialExcel() {
+  const ym = document.getElementById("adminMonth").value;
+  const [y, m] = ym.split("-").map(Number);
+  const rocYear = y - 1911;
+  const cnMonths = ["","一","二","三","四","五","六","七","八","九","十","十一","十二"];
+  const days = getDaysInMonth(ym);
+  const grid = state.schedules[ym] || {};
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [];
+  const merges = [];
+
+  const title = `空軍第二預警機中隊空勤攔管官${rocYear}年${cnMonths[m]}月份差勤管制表`;
+  const row0 = [title];
+  wsData.push(row0);
+  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: days + 8 } });
+
+  const row1 = ["階段\\日期", "日期"];
+  const row2 = ["", "星期"];
+  for (let d = 1; d <= days; d++) {
+    row1.push(d);
+    row2.push(WEEKDAY_NAMES[new Date(y, m - 1, d).getDay()]);
+  }
+  const statHeaders = ["本月1線天數", "本月2線天數", "本月休假天數", "年度慰休天數", "慰休天數", "差勤天數", "假日差勤"];
+  statHeaders.forEach((h, i) => {
+    row1.push(h);
+    row2.push("");
+    merges.push({ s: { r: 1, c: days + 2 + i }, e: { r: 2, c: days + 2 + i } });
+  });
+  merges.push({ s: { r: 1, c: 0 }, e: { r: 2, c: 0 } });
+  wsData.push(row1, row2);
+
+  let curRow = 3;
+  ["C", "A", "R"].forEach(stg => {
+    const members = state.staff.filter(s => s.stage === stg);
+    const startR = curRow;
+    members.forEach((person, idx) => {
+      const rArr = [idx === 0 ? stg : "", person.name];
+      const pGrid = grid[person.name] || [];
+      let d = 1;
+      while (d <= days) {
+        const val = pGrid[d] || "";
+        let span = 1;
+        if (val.length >= 2 && !["C2", "A2", "R2", "OD"].includes(val)) {
+          while (d + span <= days && pGrid[d + span] === val) span++;
+        }
+        rArr.push(val);
+        for (let k = 1; k < span; k++) rArr.push("");
+        if (span > 1) {
+          merges.push({ s: { r: curRow, c: 1 + d }, e: { r: curRow, c: 1 + d + span - 1 } });
+        }
+        d += span;
+      }
+
+      const excelRowNum = curRow + 1;
+      const startCol = XLSX.utils.encode_col(2);
+      const endCol = XLSX.utils.encode_col(days + 1);
+      rArr.push(
+        { f: `COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"C")+COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"A")+COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"R")` },
+        { f: `COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"C2")+COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"A2")+COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"R2")` },
+        { f: `COUNTIF(${startCol}${excelRowNum}:${endCol}${excelRowNum},"休")` },
+        person.annualLeave,
+        "",
+        "",
+        ""
+      );
+      wsData.push(rArr);
+      curRow++;
+    });
+    if (members.length > 1) {
+      merges.push({ s: { r: startR, c: 0 }, e: { r: curRow - 1, c: 0 } });
+    }
+  });
+
+  // 底部留守人數與總人數
+  const stayRow = ["留守人數", ""];
+  const totRow = ["總人數", ""];
+  merges.push({ s: { r: curRow, c: 0 }, e: { r: curRow, c: 1 } });
+  merges.push({ s: { r: curRow + 1, c: 0 }, e: { r: curRow + 1, c: 1 } });
+
+  for (let d = 1; d <= days; d++) {
+    let absent = 0;
+    state.staff.forEach(s => {
+      const v = grid[s.name]?.[d] || "";
+      if (v === "休" || v.includes("出國")) absent++;
+    });
+    stayRow.push(state.staff.length - absent);
+    totRow.push(state.staff.length);
+  }
+  wsData.push(stayRow, totRow);
+
+  // 備註欄
+  const remText = document.getElementById("scheduleRemarks").value || "";
+  wsData.push(["備註", remText]);
+  merges.push({ s: { r: curRow + 2, c: 1 }, e: { r: curRow + 2, c: days + 8 } });
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws["!merges"] = merges;
+
+  // 套用標楷體、置中、框線與灰階底色
+  const borderAll = {
+    top: { style: "thin", color: { rgb: "000000" } },
+    bottom: { style: "thin", color: { rgb: "000000" } },
+    left: { style: "thin", color: { rgb: "000000" } },
+    right: { style: "thin", color: { rgb: "000000" } }
+  };
+
+  for (let r = 0; r < wsData.length; r++) {
+    for (let c = 0; c <= days + 8; c++) {
+      const ref = XLSX.utils.encode_cell({ r, c });
+      if (!ws[ref]) ws[ref] = { t: "s", v: "" };
+      const val = String(ws[ref].v || "");
+      const isGray = (r >= 3 && r < curRow && c >= 2 && c <= days + 1 && isGrayCell(val)) ||
+                     ((r === 1 || r === 2) && c >= 2 && c <= days + 1 && isRedHoliday(ym, c - 1));
+      ws[ref].s = {
+        font: { name: "DFKai-SB", sz: r === 0 ? 15 : 11, bold: r <= 2 || c <= 1 || r >= curRow },
+        alignment: { horizontal: r === curRow + 2 && c === 1 ? "left" : "center", vertical: "center", wrapText: true },
+        border: borderAll,
+        fill: isGray ? { fgColor: { rgb: "D9D9D9" } } : { fgColor: { rgb: "FFFFFF" } }
+      };
+    }
+  }
+
+  ws["!cols"] = [{ wch: 5 }, { wch: 10 }, ...Array(days).fill({ wch: 4.2 }), ...Array(7).fill({ wch: 6 })];
+  XLSX.utils.book_append_sheet(wb, ws, `${rocYear}年${m}月差勤表`);
+  XLSX.writeFile(wb, `空軍第二預警機中隊空勤攔管官${rocYear}年${m}月份差勤管制表.xlsx`);
+}
+
+// =========================================================================
+// 11. 啟動初始化
+// =========================================================================
+function refreshAllUI() {
+  populateStaffDropdowns();
+  renderUserCalendar();
+  renderOfficialSchedule();
+  renderAdminDemandsAndTasks();
+  renderStaffManage();
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
+  const defaultYm = "2026-12";
+  document.getElementById("userMonth").value = defaultYm;
+  document.getElementById("adminMonth").value = defaultYm;
+  setUserBrush("rest");
+  setAdminBrush("SWAP");
+  initSupabase();
+  refreshAllUI();
+  await syncAllFromCloud(false);
+});
+</script>
+</body>
+</html>
